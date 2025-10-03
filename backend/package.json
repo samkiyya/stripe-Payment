@@ -1,0 +1,37 @@
+{
+  "name": "stripe-backend",
+  "version": "1.0.0",
+  "description": "Production-ready Stripe integration backend",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=18.20.0"
+  },
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "lint": "eslint .",
+    "start": "node src/server.js"
+  },
+  "keywords": [
+    "stripe",
+    "express",
+    "payment-intents"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^5.0.1",
+    "helmet": "^7.1.0",
+    "joi": "^17.13.3",
+    "morgan": "^1.10.0",
+    "pino": "^9.3.2",
+    "stripe": "^18.0.0"
+  },
+  "devDependencies": {
+    "globals": "^15.13.0",
+    "eslint": "^9.0.0",
+    "nodemon": "^3.1.9",
+    "pino-pretty": "^11.2.2"
+  }
+}
