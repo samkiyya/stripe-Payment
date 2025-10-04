@@ -52,16 +52,17 @@ const variants = {
   },
 };
 
-export const StatusMessage = ({ variant = 'info', title, message, action }) => {
+export const StatusMessage = ({ variant = 'info', title, message, action, footer }) => {
   const { container, icon } = variants[variant] ?? variants.info;
 
   return (
     <div className={clsx('flex items-start gap-3 rounded-xl px-4 py-4 shadow-sm ring-1 ring-inset', container)} role="status">
       <div className="mt-0.5 flex-shrink-0">{icon}</div>
-      <div className="space-y-2">
-        <p className="text-sm font-semibold tracking-tight">{title}</p>
+      <div className="space-y-2 text-slate-800/90">
+        <p className="text-sm font-semibold tracking-tight text-slate-900/95">{title}</p>
         {message ? <p className="text-sm leading-6 text-slate-700/80">{message}</p> : null}
         {action ? <div className="pt-1">{action}</div> : null}
+        {footer ? <div className="border-t border-black/5 pt-2 text-xs text-slate-600/90">{footer}</div> : null}
       </div>
     </div>
   );
@@ -72,4 +73,5 @@ StatusMessage.propTypes = {
   title: PropTypes.string.isRequired,
   message: PropTypes.string,
   action: PropTypes.node,
+  footer: PropTypes.node,
 };

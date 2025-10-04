@@ -1,4 +1,3 @@
-import axios from 'axios';
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
 import { Elements } from '@stripe/react-stripe-js';
@@ -8,6 +7,7 @@ import { createPaymentIntent } from '../services/paymentApi';
 import CheckoutForm from './CheckoutForm';
 import { StatusMessage } from './StatusMessage';
 import { PaymentStatusPanel } from './PaymentStatusPanel';
+import { describeApiError } from '../utils/httpError';
 
 let stripePromise;
 if (appConfig.stripePublishableKey) {
@@ -25,32 +25,6 @@ const appearance = {
     borderRadius: '12px',
     fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   },
-};
-
-const describeBootstrapError = (err) => {
-  if (axios.isAxiosError(err)) {
-    if (err.code === 'ERR_NETWORK') {
-      let configuredPort = 'the configured backend port';
-      try {
-        const { port } = new URL(appConfig.apiBaseUrl);
-        configuredPort = port || '443';
-      } catch {
-        // Ignore parsing issues and fall back to descriptive copy.
-      }
-
-      return `Network error: unable to reach the payments API at ${appConfig.apiBaseUrl}. Confirm the backend is running on port ${configuredPort}, that HTTPS is used where required, and that CORS allows ${window.location.origin}.`;
-    }
-
-    if (err.response) {
-      const responseMessage = err.response.data?.message ?? err.message;
-      const details = Array.isArray(err.response.data?.details)
-        ? err.response.data.details.join(' ')
-        : undefined;
-      return [responseMessage, details].filter(Boolean).join(' ');
-    }
-  }
-
-  return err?.message || 'Unable to initialise payment.';
 };
 
 const StripeWrapper = ({ purchase }) => {
@@ -94,7 +68,7 @@ const StripeWrapper = ({ purchase }) => {
         });
       } catch (err) {
         if (!abortController.signal.aborted) {
-          const described = describeBootstrapError(err);
+          const described = describeApiError(err, 'Unable to initialise payment.');
           setError(described);
           setClientSecret(null);
           setResult({

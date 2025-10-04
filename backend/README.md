@@ -22,6 +22,9 @@ cp .env.example .env
 - `STRIPE_WEBHOOK_SECRET`: The signing secret from the Stripe webhook endpoint
 - `CLIENT_ORIGIN`: Comma-separated list of frontend origins allowed for CORS (default `http://localhost:5173`)
 - `SERVER_URL`: Public URL where this API is reachable (used for webhook callbacks — default `http://localhost:5000`)
+- `STRIPE_CHECKOUT_SUCCESS_URL` (optional): Absolute URL for Stripe Checkout success redirect (defaults to `<CLIENT_ORIGIN>/payment-complete`)
+- `STRIPE_CHECKOUT_CANCEL_URL` (optional): Absolute URL for Stripe Checkout cancel redirect (defaults to `<CLIENT_ORIGIN>/payment-error`)
+- `PAYMENTS_ADMIN_API_KEY`: Shared secret required to call privileged admin routes (see Payment Link creation)
 
 ## Install & run
 
@@ -38,6 +41,9 @@ The API listens on the port defined in `PORT` (default `5000`).
 |--------|-------------------------------|----------------------------------------------------------|
 | POST   | `/api/payments/create-intent` | Validates items, creates a PaymentIntent, returns secret |
 | POST   | `/api/payments/confirm-intent`| Optional manual confirmation flow                        |
+| POST   | `/api/payments/payment-link`  | Creates a hosted Payment Link with adjustable quantities (requires `x-admin-secret` header) |
+| POST   | `/api/payments/checkout-session` | Spins up a one-off hosted Checkout Session             |
+| GET    | `/api/payments/checkout-session/:sessionId` | Retrieves hosted Checkout Session & PaymentIntent details |
 | POST   | `/api/payments/webhook`       | Receives Stripe events with signature verification       |
 | GET    | `/health`                     | Liveness probe                                           |
 
@@ -72,8 +78,10 @@ src/
 
 1. Update `.env` with live keys (`sk_live_*`, webhook secret from live endpoint).
 2. Adjust `CLIENT_ORIGIN`/`SERVER_URL` to production domains.
-3. Ensure catalog pricing in `services/pricingService.js` matches live products or replace with database-backed logic.
-4. Redeploy. No code changes are required—the integration is environment-driven.
+3. Provide production redirect URLs (`STRIPE_CHECKOUT_SUCCESS_URL`/`STRIPE_CHECKOUT_CANCEL_URL`) that point to HTTPS pages on your live domain.
+4. Rotate and securely distribute `PAYMENTS_ADMIN_API_KEY`; Stripe Payment Link creation requires clients to send it via the `x-admin-secret` header.
+5. Ensure catalog pricing in `services/pricingService.js` matches live products or replace with database-backed logic.
+6. Redeploy. No code changes are required—the integration is environment-driven.
 
 ## Security notes
 

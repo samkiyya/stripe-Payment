@@ -1,107 +1,21 @@
 import { useMemo, useState } from 'react';
-import PropTypes from 'prop-types';
-import clsx from 'clsx';
+import { Link } from 'react-router-dom';
 import StripeWrapper from '../components/StripeWrapper';
 import { StatusMessage } from '../components/StatusMessage';
 import { appConfig } from '../config/appConfig';
 import { getStripeEnvironment } from '../utils/stripeEnvironment';
-
-const plans = [
-  {
-    id: 'basic_plan',
-    name: 'Starter SaaS',
-    description: 'Validate your product market fit with a lightweight subscription tier.',
-    price: 2000,
-    badge: 'Launch ready',
-    features: ['3 teammates', 'Usage insights', 'Email support'],
-  },
-  {
-    id: 'pro_plan',
-    name: 'Growth Subscription',
-    description: 'Scale confidently with advanced collaboration tools and premium support.',
-    price: 5000,
-    badge: 'Most popular',
-    features: ['Unlimited teammates', 'Priority support', 'Advanced analytics'],
-  },
-  {
-    id: 'premium_kit',
-    name: 'Commerce Kit',
-    description: 'Power complex marketplace flows with multi-party payouts built-in.',
-    price: 12999,
-    badge: 'For platforms',
-    features: ['Marketplace tooling', 'Dedicated CSM', 'Advanced compliance'],
-  },
-];
-
-const formatDisplayPrice = (amount) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(amount / 100);
-
-const PlanCard = ({ plan, isSelected, onSelect }) => (
-  <label
-    key={plan.id}
-    className={clsx(
-      'group relative flex cursor-pointer flex-col gap-3 rounded-2xl border bg-white/90 p-4 shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400',
-      isSelected
-        ? 'border-indigo-400/70 shadow-lg shadow-indigo-500/30'
-        : 'border-slate-200 hover:border-indigo-400/60 hover:shadow-md hover:shadow-indigo-500/15',
-    )}
-  >
-    <input
-      type="radio"
-      name="plan"
-      value={plan.id}
-      checked={isSelected}
-      onChange={() => onSelect(plan.id)}
-      className="sr-only"
-    />
-    <div className="flex items-center justify-between">
-      <div>
-  <p className="text-sm font-semibold uppercase tracking-wide text-indigo-400">{plan.badge}</p>
-        <p className="mt-1 text-lg font-semibold text-slate-900">{plan.name}</p>
-      </div>
-      <p className="text-base font-semibold text-slate-900">{formatDisplayPrice(plan.price)}</p>
-    </div>
-    <p className="text-sm text-slate-600">{plan.description}</p>
-    <ul className="mt-2 space-y-2 text-sm text-slate-500">
-      {plan.features.map((feature) => (
-        <li key={feature} className="flex items-start gap-2">
-          <svg
-            className="mt-0.5 h-4 w-4 text-indigo-400"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path
-              fillRule="evenodd"
-              d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.78-9.97a.75.75 0 00-1.06-1.06L9 10.69 7.28 8.97a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25z"
-              clipRule="evenodd"
-            />
-          </svg>
-          <span>{feature}</span>
-        </li>
-      ))}
-    </ul>
-  </label>
-);
-
-PlanCard.propTypes = {
-  plan: PropTypes.shape({
-    id: PropTypes.string.isRequired,
-    name: PropTypes.string.isRequired,
-    description: PropTypes.string.isRequired,
-    price: PropTypes.number.isRequired,
-    badge: PropTypes.string,
-    features: PropTypes.arrayOf(PropTypes.string).isRequired,
-  }).isRequired,
-  isSelected: PropTypes.bool.isRequired,
-  onSelect: PropTypes.func.isRequired,
-};
+import { createCheckoutSession } from '../services/paymentApi';
+import { describeApiError } from '../utils/httpError';
+import { plans, formatDisplayPrice } from '../config/pricingCatalog';
+import PlanCard from '../components/PlanCard';
 
 function CheckoutPage() {
   const [selectedPlanId, setSelectedPlanId] = useState(plans[1].id);
   const [quantity, setQuantity] = useState(1);
   const [customerEmail, setCustomerEmail] = useState('');
   const [purchase, setPurchase] = useState(null);
+  const [isCreatingSession, setIsCreatingSession] = useState(false);
+  const [checkoutError, setCheckoutError] = useState(null);
 
   const stripeEnvironment = useMemo(() => getStripeEnvironment(appConfig.stripePublishableKey), []);
   const hasValidStripeKey = appConfig.stripePublishableKey && stripeEnvironment.mode !== 'unknown';
@@ -125,23 +39,61 @@ function CheckoutPage() {
     setPurchase(null);
   };
 
+  const handleHostedCheckout = async () => {
+    try {
+      setCheckoutError(null);
+      setIsCreatingSession(true);
+
+      const session = await createCheckoutSession({
+        items: [
+          {
+            id: selectedPlanId,
+            quantity,
+            adjustableQuantity: {
+              enabled: true,
+              minimum: 1,
+              maximum: Math.max(quantity, 10),
+            },
+          },
+        ],
+        customerEmail: customerEmail.trim() || undefined,
+        metadata: {
+          planName: selectedPlan.name,
+          source: 'client-checkout',
+        },
+        shippingAddressCollection: ['GB'],
+        billingAddressCollection: 'required',
+      });
+
+      if (session?.checkoutUrl) {
+        window.location.href = session.checkoutUrl;
+      } else {
+        setCheckoutError('Stripe returned an unexpected response. Please try again.');
+      }
+    } catch (error) {
+      setCheckoutError(describeApiError(error, 'Unable to create Stripe Checkout session.'));
+    } finally {
+      setIsCreatingSession(false);
+    }
+  };
+
   return (
     <div className="relative min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(99,102,241,0.25),_transparent_60%)]" aria-hidden="true" />
 
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4 pb-20 pt-10 sm:px-6 lg:px-8">
         <header className="flex flex-col gap-8">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="inline-flex items-center gap-3 text-sm font-semibold text-slate-200">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-indigo-500 text-base font-bold text-white shadow-lg shadow-indigo-500/40">
-                  S
-                </span>
-                <span>Samuel Aberra · Payments Lab</span>
-              </div>
-              <p className="text-xs text-slate-400 sm:text-right">
-                End-to-end payments with SCA, automatic receipt delivery, and webhook-ready status tracking.
-              </p>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="inline-flex items-center gap-3 text-sm font-semibold text-slate-200">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-indigo-500 text-base font-bold text-white shadow-lg shadow-indigo-500/40">
+                S
+              </span>
+              <span>Samuel Aberra · Payments Lab</span>
             </div>
+            <p className="text-xs text-slate-400 sm:text-right">
+              End-to-end payments with SCA, automatic receipt delivery, and webhook-ready status tracking.
+            </p>
+          </div>
           <div className="space-y-5">
             <p className="text-sm font-semibold uppercase tracking-[0.3em] text-indigo-300">Stripe payments</p>
             <h1 className="text-4xl font-bold tracking-tight text-white sm:text-5xl">Production-ready checkout sandbox</h1>
@@ -149,6 +101,14 @@ function CheckoutPage() {
               Configure an order, generate a PaymentIntent from the backend, and finalise the payment securely with
               Stripe&apos;s PaymentElement. Pricing logic is validated server-side to prevent tampering, and status updates
               stream in real time.
+            </p>
+            <p className="text-xs text-indigo-200/80">
+              Need to manage Payment Links or craft hosted checkout URLs for clients? Visit the
+              {' '}
+              <Link to="/admin/payments" className="font-semibold text-indigo-200 underline underline-offset-4 hover:text-white">
+                admin console
+              </Link>
+              .
             </p>
             {purchase ? (
               <button
@@ -237,16 +197,30 @@ function CheckoutPage() {
                 </p>
               </div>
 
-              <button
-                type="submit"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/40 transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                  <path d="M2.293 5.293a1 1 0 011.414 0L9 10.586l4.293-4.293a1 1 0 111.414 1.414L10.414 12l4.293 4.293a1 1 0 01-1.414 1.414L9 13.414l-4.293 4.293a1 1 0 01-1.414-1.414L7.586 12 3.293 7.707a1 1 0 010-1.414z" />
-                </svg>
-                Initialise secure checkout
-              </button>
+              <div className="grid gap-3">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/40 transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+                >
+                  <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path d="M2.293 5.293a1 1 0 011.414 0L9 10.586l4.293-4.293a1 1 0 111.414 1.414L10.414 12l4.293 4.293a1 1 0 01-1.414 1.414L9 13.414l-4.293 4.293a1 1 0 01-1.414-1.414L7.586 12 3.293 7.707a1 1 0 010-1.414z" />
+                  </svg>
+                  Initialise secure checkout
+                </button>
+                <button
+                  type="button"
+                  onClick={handleHostedCheckout}
+                  disabled={isCreatingSession}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-indigo-200 hover:text-indigo-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isCreatingSession ? 'Opening Stripe Checkout…' : 'Redirect to Stripe Checkout'}
+                </button>
+              </div>
             </form>
+
+            {checkoutError ? (
+              <StatusMessage variant="error" title="Hosted checkout error" message={checkoutError} />
+            ) : null}
 
             {hasValidStripeKey ? null : (
               <StatusMessage

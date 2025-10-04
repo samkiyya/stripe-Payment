@@ -24,6 +24,29 @@ This document is written by Samuel Aberra which gives fellow engineers a deep di
    - Express uses `express.raw()` exclusively for the webhook route so signature verification via `stripe.webhooks.constructEvent` is trustworthy.
    - `webhookService.js` logs key event types; extend this service to plug in domain-specific business logic.
 
+### Hosted payment experiences
+
+- **Payment Links**: `POST /api/payments/payment-link` generates a reusable Stripe-hosted checkout URL with adjustable quantity controls, optional shipping collection, and metadata mirroring the order. The dedicated admin console at `/admin/payments` surfaces this capability via `HostedCheckoutPanel`, persisting the admin API key locally and providing copy/open shortcuts.
+- **Checkout Sessions**: `POST /api/payments/checkout-session` creates a one-off hosted Checkout Session. Success and cancel URLs default to the first configured `CLIENT_ORIGIN` but can be overridden with `STRIPE_CHECKOUT_SUCCESS_URL` / `STRIPE_CHECKOUT_CANCEL_URL`. The admin console can generate a URL for manual distribution, while the customer-facing checkout page redirects clients automatically.
+- Both flows share catalog validation with PaymentIntents, ensuring consistent pricing across embedded and hosted experiences.
+
+### Operator run-throughs
+
+The admin console documents and executes the Stripe-recommended sequences end-to-end:
+
+1. **Payment Links**
+   - Decide product/service, price (via catalog), currency, quantity, and optional metadata (order/client IDs).
+   - Authenticate in the Stripe Dashboard, then use the console to create the link against the backend for server-validated pricing.
+   - Configure optional settings (collect email, enable shipping/tax, adjustable quantity) baked into the service defaults.
+   - Distribute the generated URL, let Stripe host the checkout, and monitor receipts from the Dashboard.
+   - Mark orders paid in your system, trigger fulfilment, and manage refunds/follow-ups when required.
+2. **Checkout Sessions**
+   - Gather dynamic values (amount via catalog entry, currency, email, description, success/cancel URLs).
+   - Trigger `POST /payments/checkout-session` through either the client redirect flow or the admin generator.
+   - Deliver or redirect the hosted URL to the customer.
+   - Confirm the payment via `checkout.session.completed` webhooks, verify the PaymentIntent, and update domain records (order status, transaction ID, customer info).
+   - Send confirmations, start fulfilment, and recreate sessions for failed/expired attempts while logging and reconciling payments regularly.
+
 ## Configuration & validation
 
 - **Backend**: `config/env.js` loads `.env`, validates with Joi, and reports actionable errors (e.g., malformed `STRIPE_SECRET_KEY`). Multiple CORS origins are supported via comma-delimited `CLIENT_ORIGIN`.

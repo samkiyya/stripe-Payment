@@ -5,8 +5,8 @@ const { ValidationError } = require('../utils/errors');
  * Adds the sanitized payload to req.validatedBody for downstream consumers.
  * @param {import('joi').Schema} schema
  */
-const validateRequest = (schema) => (req, _res, next) => {
-  const { value, error } = schema.validate(req.body, {
+const validatePayload = (schema, sourceKey, targetKey) => (req, _res, next) => {
+  const { value, error } = schema.validate(req[sourceKey], {
     abortEarly: false,
     stripUnknown: true,
   });
@@ -17,8 +17,12 @@ const validateRequest = (schema) => (req, _res, next) => {
     return;
   }
 
-  req.validatedBody = value;
+  req[targetKey] = value;
   next();
 };
 
-module.exports = { validateRequest };
+const validateRequest = (schema) => validatePayload(schema, 'body', 'validatedBody');
+const validateParams = (schema) => validatePayload(schema, 'params', 'validatedParams');
+const validateQuery = (schema) => validatePayload(schema, 'query', 'validatedQuery');
+
+module.exports = { validateRequest, validateParams, validateQuery };

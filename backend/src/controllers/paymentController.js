@@ -1,4 +1,10 @@
-const { createPaymentIntent, confirmPaymentIntent } = require('../services/paymentService');
+const {
+  createPaymentIntent,
+  confirmPaymentIntent,
+  createPaymentLink,
+  createCheckoutSession,
+  getCheckoutSession,
+} = require('../services/paymentService');
 const { verifyStripeSignature, handleStripeEvent } = require('../services/webhookService');
 const { buildSuccessResponse } = require('../utils/apiResponse');
 const { HTTP_STATUS } = require('../constants/httpStatus');
@@ -36,6 +42,67 @@ const confirmIntent = asyncHandler(async (req, res) => {
   );
 });
 
+const createLink = asyncHandler(async (req, res) => {
+  const payload = req.validatedBody;
+  const { paymentLink, summary } = await createPaymentLink(payload);
+
+  res.status(HTTP_STATUS.CREATED).json(
+    buildSuccessResponse('Payment link created successfully.', {
+      paymentLinkId: paymentLink.id,
+      url: paymentLink.url,
+      amount: summary.amount,
+      currency: summary.currency,
+      active: paymentLink.active,
+      metadata: paymentLink.metadata,
+      expiresAt: paymentLink.expires_at ? new Date(paymentLink.expires_at * 1000).toISOString() : null,
+    }),
+  );
+});
+
+const createHostedCheckout = asyncHandler(async (req, res) => {
+  const payload = req.validatedBody;
+  const { session, summary } = await createCheckoutSession(payload);
+
+  res.status(HTTP_STATUS.CREATED).json(
+    buildSuccessResponse('Checkout session created successfully.', {
+      sessionId: session.id,
+      checkoutUrl: session.url,
+      amount: summary.amount,
+      currency: summary.currency,
+      expiresAt: session.expires_at ? new Date(session.expires_at * 1000).toISOString() : null,
+      customerEmail: session.customer_email,
+    }),
+  );
+});
+
+const getCheckoutSessionHandler = asyncHandler(async (req, res) => {
+  const { sessionId } = req.validatedParams;
+  const { session, paymentIntent } = await getCheckoutSession(sessionId);
+
+  res.status(HTTP_STATUS.OK).json(
+    buildSuccessResponse('Checkout session retrieved successfully.', {
+      sessionId: session.id,
+      status: session.status,
+      paymentStatus: session.payment_status,
+      amountTotal: session.amount_total,
+      currency: session.currency,
+      customerEmail: session.customer_details?.email || session.customer_email,
+      createdAt: session.created ? new Date(session.created * 1000).toISOString() : null,
+      expiresAt: session.expires_at ? new Date(session.expires_at * 1000).toISOString() : null,
+      paymentIntent: paymentIntent
+        ? {
+            id: paymentIntent.id,
+            status: paymentIntent.status,
+            amount: paymentIntent.amount,
+            currency: paymentIntent.currency,
+            latestChargeId: paymentIntent.latest_charge,
+            receiptEmail: paymentIntent.receipt_email,
+          }
+        : null,
+    }),
+  );
+});
+
 const handleWebhook = async (req, res, next) => {
   try {
     const signature = req.headers['stripe-signature'];
@@ -56,5 +123,8 @@ const handleWebhook = async (req, res, next) => {
 module.exports = {
   createIntent,
   confirmIntent,
+  createPaymentLink: createLink,
+  createCheckoutSession: createHostedCheckout,
+  getCheckoutSession: getCheckoutSessionHandler,
   handleWebhook,
 };

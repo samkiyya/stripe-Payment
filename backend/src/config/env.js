@@ -5,6 +5,22 @@ const Joi = require('joi');
 const envFile = process.env.BACKEND_ENV_PATH || path.resolve(process.cwd(), '.env');
 dotenv.config({ path: envFile });
 
+const allowPlaceholderUrl = (value, helpers) => {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    return value;
+  }
+
+  const normalized = value.replace('{CHECKOUT_SESSION_ID}', 'session_id');
+
+  try {
+    // eslint-disable-next-line no-new
+    new URL(normalized);
+    return value;
+  } catch (error) {
+    return helpers.error('string.uri');
+  }
+};
+
 const envSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
   PORT: Joi.number().port().default(5000),
@@ -44,6 +60,19 @@ const envSchema = Joi.object({
     .messages({
       'string.length': 'STRIPE_DEFAULT_CURRENCY must be a three-letter ISO currency code (e.g. usd).',
     }),
+  STRIPE_CHECKOUT_SUCCESS_URL: Joi.string()
+    .custom(allowPlaceholderUrl)
+    .optional()
+    .messages({
+      'string.uri': 'STRIPE_CHECKOUT_SUCCESS_URL must be a valid absolute URL.',
+    }),
+  STRIPE_CHECKOUT_CANCEL_URL: Joi.string()
+    .custom(allowPlaceholderUrl)
+    .optional()
+    .messages({
+      'string.uri': 'STRIPE_CHECKOUT_CANCEL_URL must be a valid absolute URL.',
+    }),
+  PAYMENTS_ADMIN_API_KEY: Joi.string().min(16).optional(),
 }).unknown(true);
 
 const { value: envVars, error } = envSchema.validate(process.env, { abortEarly: false });
@@ -59,10 +88,31 @@ const parseOrigins = (originList) =>
     .map((origin) => origin.trim())
     .filter(Boolean);
 
+const normalizeJoinUrl = (baseUrl, path) => {
+  if (!baseUrl) {
+    return path;
+  }
+
+  const normalizedBase = baseUrl.replace(/\/$/, '');
+  if (!path) {
+    return normalizedBase;
+  }
+
+  return `${normalizedBase}${path.startsWith('/') ? path : `/${path}`}`;
+};
+
+const clientOrigins = parseOrigins(envVars.CLIENT_ORIGIN);
+const primaryClientOrigin = clientOrigins[0] || 'http://localhost:5173';
+
+const defaultSuccessUrl = envVars.STRIPE_CHECKOUT_SUCCESS_URL
+  || normalizeJoinUrl(primaryClientOrigin, '/payment-complete?session_id={CHECKOUT_SESSION_ID}');
+const defaultCancelUrl = envVars.STRIPE_CHECKOUT_CANCEL_URL
+  || normalizeJoinUrl(primaryClientOrigin, '/payment-error');
+
 const config = {
   env: envVars.NODE_ENV,
   port: envVars.PORT,
-  clientOrigins: parseOrigins(envVars.CLIENT_ORIGIN),
+  clientOrigins,
   serverUrl: envVars.SERVER_URL,
   logLevel: envVars.LOG_LEVEL,
   stripe: {
@@ -71,6 +121,13 @@ const config = {
   },
   defaults: {
     currency: envVars.STRIPE_DEFAULT_CURRENCY.toLowerCase(),
+  },
+  checkout: {
+    successUrl: defaultSuccessUrl,
+    cancelUrl: defaultCancelUrl,
+  },
+  admin: {
+    apiKey: envVars.PAYMENTS_ADMIN_API_KEY || null,
   },
 };
 
